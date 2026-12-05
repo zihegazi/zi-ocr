@@ -3,7 +3,7 @@
 // Zi Scan Text service worker — bump VERSION whenever you change any file so phones pick up the update.
 // This worker only ever touches caches whose name starts with "zi-scan-text-". Other apps' caches are never deleted.
 const PREFIX = "zi-scan-text-";
-const VERSION = PREFIX + "v26.12.5";
+const VERSION = PREFIX + "v26.12.5.2";
 
 // Small app shell: network first (so edits show up), cache as offline fallback.
 const SHELL = [

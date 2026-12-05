@@ -7,11 +7,11 @@
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Scan Text">
+<meta name="apple-mobile-web-app-title" content="Zi OCR">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Zi Scan Text</title>
+<title>Zi OCR</title>
 <style>
   :root{
     --bg:#0f1115;--card:#171a21;--card2:#1e222b;--line:#2a2f3a;--txt:#e8eaf0;--mut:#8b93a5;
@@ -72,7 +72,7 @@
   /* result */
   .result h2{font-size:15px;margin:2px 0 8px;display:flex;justify-content:space-between;align-items:center}
   .result h2 small{color:var(--mut);font-weight:400}
-  textarea{width:100%;min-height:200px;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:12px;font:16px/1.7 system-ui,"Segoe UI",Tahoma,Arial,sans-serif;resize:vertical}
+  textarea{unicode-bidi:plaintext;width:100%;min-height:200px;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:12px;font:16px/1.7 system-ui,"Segoe UI",Tahoma,Arial,sans-serif;resize:vertical}
   textarea:focus{outline:none;border-color:var(--acc)}
   .actions{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px}
   @media(min-width:520px){.actions{grid-template-columns:repeat(4,1fr)}}
@@ -108,7 +108,7 @@
 
 <div class="app">
   <header>
-    <h1><img src="icon-192.png" alt="" width="30" height="30" style="border-radius:7px"> Zi Scan Text</h1>
+    <h1><img src="icon-192.png" alt="" width="30" height="30" style="border-radius:7px"> Zi OCR</h1>
     <div class="chips">
       <span class="chip" id="netChip">Online</span>
       <span class="chip" id="offChip">Preparing offline…</span>
@@ -120,12 +120,12 @@
     <!-- LEFT: camera -->
     <section class="card">
       <div class="seg" id="langSeg">
-        <button data-lang="ara+eng" class="on">Arabic + English</button>
+        <button data-lang="mix" class="on">Arabic + English</button>
         <button data-lang="ara">Arabic</button>
         <button data-lang="eng">English</button>
       </div>
       <div class="opts">
-        <label><input type="checkbox" id="optEnh" checked> Enhance image</label>
+        <label><input type="checkbox" id="optEnh" checked> Fix uneven lighting</label>
         <label><input type="checkbox" id="optAppend" checked> Append to existing text</label>
       </div>
 
@@ -186,8 +186,8 @@
 <script>
 const $ = id => document.getElementById(id);
 const video=$('video'), frozen=$('frozen'), out=$('out');
-let stream=null, devices=[], devIdx=0, worker=null, workerLang=null, busy=false, torchOn=false;
-let lang = localStorage.getItem('zst_lang') || 'ara+eng';
+let stream=null, devices=[], devIdx=0, busy=false, torchOn=false;
+let lang = localStorage.getItem('zst_lang'); if(!['mix','ara','eng'].includes(lang)) lang='mix';
 const HKEY='zst_history';
 
 /* ---------- helpers ---------- */
@@ -254,32 +254,104 @@ $('btnTorch').onclick=async()=>{
 };
 $('btnRetake').onclick=()=>{frozen.style.display='none';$('btnRetake').style.display='none';if(stream){video.style.display='block';$('guides').style.display='block';$('btnShot').disabled=false}else startCam()};
 
+/* ---------- text helpers: Arabic order fix + per-line merge ---------- */
+/* Tesseract returns Arabic lines in visual (left-to-right) order, so every Arabic line must be reversed back to logical order. */
+const BIDI_MARKS=/[\u200e\u200f\u202a-\u202e\u2066-\u2069\u061c]/g;
+const LTR_RUN=/[A-Za-z0-9\u0660-\u0669](?:[A-Za-z0-9\u0660-\u0669.,:\/@%+\- ]*[A-Za-z0-9\u0660-\u0669])?/g;
+const rev=s=>Array.from(s).reverse().join('');
+function cleanLine(s){return s.replace(BIDI_MARKS,'').replace(/[ \t]+/g,' ').trim()}
+function arabicCount(s){return (s.match(/[\u0600-\u06FF]/g)||[]).length}
+function latinCount(s){return (s.match(/[A-Za-z]/g)||[]).length}
+function toLogical(s){return rev(s).replace(LTR_RUN,rev)}
+function finalizeLine(text,fromAra){
+  const t=cleanLine(text), a=arabicCount(t);
+  return (fromAra && a>0 && a>=latinCount(t)) ? toLogical(t) : t;
+}
+function overlap(a,b){const o=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0);return o/Math.max(1,Math.min(a.y1-a.y0,b.y1-b.y0))}
+function mergeLines(A,E){
+  const used=new Set(), out=[];
+  for(const a of A){
+    let bi=-1,bo=0.5;
+    E.forEach((e,i)=>{if(used.has(i))return;const o=overlap(a,e);if(o>bo){bo=o;bi=i}});
+    if(bi>=0){
+      used.add(bi); const e=E[bi];
+      // Arabic confidence is unreliable (often 0-60 even when correct), so English only wins when it clearly reads real English.
+      const engWins=e.conf>a.conf && (e.conf>=70 || arabicCount(a.text)===0);
+      if(engWins) out.push({y0:Math.min(a.y0,e.y0),conf:e.conf,text:finalizeLine(e.text,false)});
+      else out.push({y0:a.y0,conf:a.conf,text:finalizeLine(a.text,true)});
+    }else out.push({y0:a.y0,conf:a.conf,text:finalizeLine(a.text,true)});
+  }
+  E.forEach((e,i)=>{if(!used.has(i)&&e.conf>=70)out.push({y0:e.y0,conf:e.conf,text:finalizeLine(e.text,false)})});
+  return out.sort((p,q)=>p.y0-q.y0);
+}
+function keepLine(l){
+  const a=arabicCount(l.text), lat=(l.text.match(/[A-Za-z0-9]/g)||[]).length;
+  return a>=2 || (lat>=2 && l.conf>=40);
+}
+function pickLines(data){
+  const L=data.lines||(data.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>p.lines||[]));
+  return L.map(l=>({text:l.text||'',conf:l.confidence||0,y0:l.bbox.y0,y1:l.bbox.y1}));
+}
+/* ---------- end helpers ---------- */
+
 /* ---------- OCR ---------- */
-async function getWorker(){
-  if(worker && workerLang===lang) return worker;
-  if(worker){await worker.terminate();worker=null}
-  worker=await Tesseract.createWorker(lang,1,{
+const workers={};
+let pass={base:0,span:1,label:'Reading text'};
+async function getWorker(l){
+  if(workers[l]) return workers[l];
+  workers[l]=await Tesseract.createWorker(l,1,{
     workerPath:abs('worker.min.js'),
     corePath:abs('./'),
     langPath:abs('./'),
     gzip:true,
     cacheMethod:'none',
     logger:m=>{
-      const p=Math.round((m.progress||0)*100);
-      $('busyBar').style.width=p+'%';
-      $('busyTxt').textContent=(m.status==='recognizing text'?'Reading text… ':'Loading engine… ')+p+'%';
+      if(m.status==='recognizing text'){
+        const p=Math.round((pass.base+(m.progress||0)*pass.span)*100);
+        $('busyBar').style.width=p+'%';
+        $('busyTxt').textContent=pass.label+'… '+p+'%';
+      }else{$('busyTxt').textContent='Loading engine…'}
     }
   });
-  workerLang=lang; return worker;
+  return workers[l];
+}
+async function runPass(l,base,span,label){
+  const w=await getWorker(l);
+  pass={base,span,label};
+  const {data}=await w.recognize(frozen,{},{text:true,blocks:true});
+  return pickLines(data);
 }
 
+/* Evens out shadows / uneven light: divides the image by its (blurred) paper colour. No harsh black/white thresholding. */
 function enhance(c){
-  const x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height),p=d.data;
-  for(let i=0;i<p.length;i+=4){
-    let g=0.299*p[i]+0.587*p[i+1]+0.114*p[i+2];
-    g=(g-128)*1.35+128; g=g<0?0:g>255?255:g; p[i]=p[i+1]=p[i+2]=g;
+  const w=c.width,h=c.height,s=Math.max(8,Math.floor(Math.min(w,h)/12));
+  const sw=Math.ceil(w/s),sh=Math.ceil(h/s);
+  const sm=document.createElement('canvas');sm.width=sw;sm.height=sh;
+  const sx=sm.getContext('2d');sx.imageSmoothingEnabled=true;sx.imageSmoothingQuality='high';
+  sx.drawImage(c,0,0,sw,sh);
+  const sd=sx.getImageData(0,0,sw,sh),q=sd.data,g=new Float32Array(sw*sh),m=new Float32Array(sw*sh);
+  for(let i=0;i<sw*sh;i++)g[i]=0.299*q[i*4]+0.587*q[i*4+1]+0.114*q[i*4+2];
+  for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){
+    let mx=0;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      const yy=y+dy,xx=x+dx;
+      if(yy>=0&&yy<sh&&xx>=0&&xx<sw){const v=g[yy*sw+xx];if(v>mx)mx=v}
+    }
+    m[y*sw+x]=mx;
   }
-  x.putImageData(d,0,0);
+  for(let i=0;i<sw*sh;i++){q[i*4]=q[i*4+1]=q[i*4+2]=m[i];q[i*4+3]=255}
+  sx.putImageData(sd,0,0);
+  const bg=document.createElement('canvas');bg.width=w;bg.height=h;
+  const bx=bg.getContext('2d');bx.imageSmoothingEnabled=true;bx.imageSmoothingQuality='high';
+  bx.drawImage(sm,0,0,w,h);
+  const bd=bx.getImageData(0,0,w,h).data;
+  const x2=c.getContext('2d'),d=x2.getImageData(0,0,w,h),p=d.data;
+  for(let i=0;i<p.length;i+=4){
+    const v=0.299*p[i]+0.587*p[i+1]+0.114*p[i+2];
+    let n=v/(bd[i]+1)*255;n=n>255?255:n<0?0:n;
+    p[i]=p[i+1]=p[i+2]=n;
+  }
+  x2.putImageData(d,0,0);
 }
 
 function toCanvas(src,w,h){
@@ -296,12 +368,23 @@ async function recognize(){
   $('busy').style.display='flex';$('busyBar').style.width='0';$('busyTxt').textContent='Preparing…';
   $('btnShot').disabled=true;msg('');
   try{
-    const w=await getWorker();
-    const {data}=await w.recognize(frozen);
-    const txt=(data.text||'').trim();
+    let lines;
+    if(lang==='mix'){
+      // Read once as Arabic and once as English, then keep the more confident result for each line.
+      const A=await runPass('ara',0,0.5,'Reading Arabic');
+      const E=await runPass('eng',0.5,0.5,'Reading English');
+      lines=mergeLines(A,E);
+    }else if(lang==='ara'){
+      lines=(await runPass('ara',0,1,'Reading Arabic')).map(l=>({y0:l.y0,conf:l.conf,text:finalizeLine(l.text,true)}));
+    }else{
+      lines=(await runPass('eng',0,1,'Reading English')).map(l=>({y0:l.y0,conf:l.conf,text:finalizeLine(l.text,false)}));
+    }
+    lines=lines.filter(keepLine);
+    const txt=lines.map(l=>l.text).join('\n');
     if(txt){
       out.value=($('optAppend').checked&&out.value.trim())?out.value.trim()+'\n\n'+txt:txt;
-      $('conf').textContent='Confidence ~'+Math.round(data.confidence)+'%';
+      const avg=Math.round(lines.reduce((a,l)=>a+l.conf,0)/lines.length);
+      $('conf').textContent='Confidence ~'+avg+'%';
       pushHistory(txt);
       msg('Done. Review the text, then copy or save it.');
     }else{

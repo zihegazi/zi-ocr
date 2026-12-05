@@ -1,7 +1,7 @@
 {
   "_created": "Created: 2026-12-05 21:40 (Suez Egypt) [ Zi HegaZi ]",
-  "name": "Zi Scan Text",
-  "short_name": "Scan Text",
+  "name": "Zi OCR",
+  "short_name": "Zi OCR",
   "description": "Scan printed text with your camera and convert it to editable text. Reads Arabic and English, fully offline.",
   "lang": "en",
   "dir": "ltr",
