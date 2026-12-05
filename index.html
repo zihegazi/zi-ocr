@@ -1,0 +1,374 @@
+<!-- Created: 2026-12-05 21:42 (Suez Egypt) [ Zi HegaZi ] -->
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Scan Text">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Zi Scan Text</title>
+<style>
+  :root{
+    --bg:#0f1115;--card:#171a21;--card2:#1e222b;--line:#2a2f3a;--txt:#e8eaf0;--mut:#8b93a5;
+    --acc:#4f8cff;--ok:#2ecc71;--bad:#ff5c5c;
+    --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  body{padding:calc(var(--sat) + 10px) 12px calc(var(--sab) + 12px);min-height:100vh}
+  .app{max-width:1000px;margin:auto;display:grid;gap:12px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  header h1{font-size:18px;margin:0;display:flex;align-items:center;gap:8px}
+  header h1 svg{width:22px;height:22px}
+  .chips{display:flex;gap:6px;align-items:center}
+  .chip{font-size:12px;padding:4px 10px;border-radius:99px;background:var(--card2);border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+  .chip.ok{color:var(--ok);border-color:#1f5a38}
+  button{font:inherit;color:var(--txt);background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+  button:hover{border-color:var(--acc)}
+  button:active{transform:scale(.97)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+  button.ghost{background:transparent}
+  button svg{width:18px;height:18px;flex:none}
+  .grid{display:grid;gap:12px}
+  @media(min-width:900px){.grid{grid-template-columns:1.1fr 1fr;align-items:start}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px}
+
+  /* viewfinder */
+  .stage{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center}
+  @media(max-width:600px){.stage{aspect-ratio:3/4}}
+  .stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+  #frozen{display:none}
+  .guides{position:absolute;inset:8%;pointer-events:none;display:none}
+  .guides i{position:absolute;width:26px;height:26px;border:3px solid var(--acc);opacity:.9}
+  .guides i:nth-child(1){top:0;left:0;border-right:0;border-bottom:0;border-top-left-radius:8px}
+  .guides i:nth-child(2){top:0;right:0;border-left:0;border-bottom:0;border-top-right-radius:8px}
+  .guides i:nth-child(3){bottom:0;left:0;border-right:0;border-top:0;border-bottom-left-radius:8px}
+  .guides i:nth-child(4){bottom:0;right:0;border-left:0;border-top:0;border-bottom-right-radius:8px}
+  .placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px;color:var(--mut)}
+  .placeholder svg{width:46px;height:46px;opacity:.7}
+  .busy{position:absolute;inset:0;background:rgba(0,0,0,.55);display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center}
+  .busy .track{width:70%;max-width:320px;height:6px;background:#2a2f3a;border-radius:6px;overflow:hidden}
+  .busy .track i{display:block;height:100%;width:0;background:var(--acc);transition:width .15s}
+
+  .controls{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:12px 4px 4px}
+  .controls .side{display:flex;gap:8px}
+  .controls .side.r{justify-content:flex-end}
+  .shutter{width:68px;height:68px;border-radius:50%;padding:0;background:#fff;border:5px solid #aab4c8;box-shadow:0 0 0 2px #000 inset}
+  .shutter:disabled{background:#555}
+  .iconbtn{width:46px;height:46px;padding:0;border-radius:50%}
+
+  .seg{display:flex;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;margin-bottom:10px}
+  .seg button{flex:1;border:0;background:transparent;padding:8px 6px;font-size:13px;border-radius:8px;color:var(--mut)}
+  .seg button.on{background:var(--acc);color:#fff}
+  .opts{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;font-size:13px;color:var(--mut)}
+  .opts label{display:flex;align-items:center;gap:6px;cursor:pointer}
+
+  /* result */
+  .result h2{font-size:15px;margin:2px 0 8px;display:flex;justify-content:space-between;align-items:center}
+  .result h2 small{color:var(--mut);font-weight:400}
+  textarea{width:100%;min-height:200px;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:12px;font:16px/1.7 system-ui,"Segoe UI",Tahoma,Arial,sans-serif;resize:vertical}
+  textarea:focus{outline:none;border-color:var(--acc)}
+  .actions{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px}
+  @media(min-width:520px){.actions{grid-template-columns:repeat(4,1fr)}}
+  .msg{font-size:13px;color:var(--mut);min-height:18px;margin-top:8px}
+  .msg.err{color:var(--bad)}
+
+  /* history dialog */
+  dialog{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:14px;padding:0;width:min(560px,94vw);max-height:80vh}
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+  .dh{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)}
+  .dh h3{margin:0;font-size:16px}
+  .dl{overflow:auto;max-height:60vh;padding:8px 12px;display:grid;gap:8px}
+  .item{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer}
+  .item small{color:var(--mut);display:block;margin-bottom:4px}
+  .item p{margin:0;font-size:14px;max-height:3.2em;overflow:hidden;white-space:pre-wrap;line-height:1.6}
+  .empty{color:var(--mut);text-align:center;padding:24px}
+  .df{padding:10px 14px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px}
+</style>
+</head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-cam" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="i-img" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 9h10M7 12h10M7 15h6"/></symbol>
+</svg>
+
+<div class="app">
+  <header>
+    <h1><img src="icon-192.png" alt="" width="30" height="30" style="border-radius:7px"> Zi Scan Text</h1>
+    <div class="chips">
+      <span class="chip" id="netChip">Online</span>
+      <span class="chip" id="offChip">Preparing offline…</span>
+      <button class="ghost" id="btnInstall" style="display:none;padding:5px 12px">Install</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- LEFT: camera -->
+    <section class="card">
+      <div class="seg" id="langSeg">
+        <button data-lang="ara+eng" class="on">Arabic + English</button>
+        <button data-lang="ara">Arabic</button>
+        <button data-lang="eng">English</button>
+      </div>
+      <div class="opts">
+        <label><input type="checkbox" id="optEnh" checked> Enhance image</label>
+        <label><input type="checkbox" id="optAppend" checked> Append to existing text</label>
+      </div>
+
+      <div class="stage" id="stage">
+        <video id="video" playsinline muted></video>
+        <canvas id="frozen"></canvas>
+        <div class="guides" id="guides"><i></i><i></i><i></i><i></i></div>
+        <div class="placeholder" id="ph">
+          <svg><use href="#i-cam"/></svg>
+          <div>Point the camera at printed text<br>or choose an image from your device.</div>
+          <button class="pri" id="btnStart"><svg><use href="#i-cam"/></svg> Start camera</button>
+        </div>
+        <div class="busy" id="busy">
+          <div id="busyTxt">Reading text…</div>
+          <div class="track"><i id="busyBar"></i></div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="side">
+          <button class="iconbtn" id="btnGallery" title="Choose image"><svg><use href="#i-img"/></svg></button>
+          <button class="iconbtn" id="btnTorch" title="Flashlight" style="display:none"><svg><use href="#i-bolt"/></svg></button>
+        </div>
+        <button class="shutter" id="btnShot" title="Capture and read" disabled></button>
+        <div class="side r">
+          <button class="iconbtn" id="btnRetake" title="Retake" style="display:none"><svg><use href="#i-cam"/></svg></button>
+          <button class="iconbtn" id="btnFlip" title="Switch camera" style="display:none"><svg><use href="#i-flip"/></svg></button>
+        </div>
+      </div>
+      <input type="file" id="file" accept="image/*" hidden>
+    </section>
+
+    <!-- RIGHT: result -->
+    <section class="card result">
+      <h2>Extracted text <small id="conf"></small></h2>
+      <textarea id="out" dir="auto" placeholder="Scanned text will appear here. You can edit it before copying."></textarea>
+      <div class="actions">
+        <button class="pri" id="btnCopy"><svg><use href="#i-copy"/></svg> Copy</button>
+        <button id="btnShare"><svg><use href="#i-share"/></svg> Share</button>
+        <button id="btnSave"><svg><use href="#i-dl"/></svg> Save .txt</button>
+        <button id="btnClear"><svg><use href="#i-trash"/></svg> Clear</button>
+      </div>
+      <div class="actions" style="grid-template-columns:1fr;margin-top:8px">
+        <button id="btnHist"><svg><use href="#i-clock"/></svg> History</button>
+      </div>
+      <div class="msg" id="msg"></div>
+    </section>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <div class="dh"><h3>History</h3><button class="ghost" id="dlgClose" style="padding:4px 10px">Close</button></div>
+  <div class="dl" id="dlList"></div>
+  <div class="df"><button id="dlgClear"><svg><use href="#i-trash"/></svg> Clear history</button></div>
+</dialog>
+
+<script src="tesseract.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const video=$('video'), frozen=$('frozen'), out=$('out');
+let stream=null, devices=[], devIdx=0, worker=null, workerLang=null, busy=false, torchOn=false;
+let lang = localStorage.getItem('zst_lang') || 'ara+eng';
+const HKEY='zst_history';
+
+/* ---------- helpers ---------- */
+function msg(t,err){const m=$('msg');m.textContent=t||'';m.className='msg'+(err?' err':'')}
+function abs(p){return new URL(p,location.href).href}
+function setLang(l){
+  lang=l; localStorage.setItem('zst_lang',l);
+  document.querySelectorAll('#langSeg button').forEach(b=>b.classList.toggle('on',b.dataset.lang===l));
+}
+setLang(lang);
+document.querySelectorAll('#langSeg button').forEach(b=>b.onclick=()=>setLang(b.dataset.lang));
+
+/* ---------- online / install / SW ---------- */
+function net(){const o=navigator.onLine;$('netChip').textContent=o?'Online':'Offline';$('netChip').classList.toggle('ok',!o)}
+addEventListener('online',net);addEventListener('offline',net);net();
+
+let deferred=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('btnInstall').style.display=''});
+$('btnInstall').onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('btnInstall').style.display='none'};
+
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{
+    $('offChip').textContent='Offline ready';$('offChip').classList.add('ok');
+  }).catch(()=>{$('offChip').textContent='Offline unavailable'});
+}else{$('offChip').textContent='Offline unavailable'}
+
+/* ---------- camera ---------- */
+async function loadDevices(){
+  try{devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput')}catch(e){devices=[]}
+  $('btnFlip').style.display=devices.length>1?'':'none';
+}
+
+async function startCam(useId){
+  if(!navigator.mediaDevices?.getUserMedia){msg('Camera is not available. Open this page over HTTPS or localhost.',true);return}
+  stopCam();
+  const vc = useId ? {deviceId:{exact:useId}} : {facingMode:{ideal:'environment'}};
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{...vc,width:{ideal:1920},height:{ideal:1080}},audio:false});
+    video.srcObject=stream; await video.play();
+    video.style.display='block'; frozen.style.display='none';
+    $('ph').style.display='none'; $('guides').style.display='block';
+    $('btnShot').disabled=false; $('btnRetake').style.display='none';
+    await loadDevices();
+    const cur=stream.getVideoTracks()[0].getSettings().deviceId;
+    const i=devices.findIndex(d=>d.deviceId===cur); if(i>=0)devIdx=i;
+    const caps=stream.getVideoTracks()[0].getCapabilities?.()||{};
+    $('btnTorch').style.display=caps.torch?'':'none'; torchOn=false;
+    msg('Camera ready. Frame the text and tap the shutter.');
+  }catch(e){
+    $('ph').style.display='flex';
+    msg(e.name==='NotAllowedError'?'Camera permission was denied.':'Could not start camera: '+e.message,true);
+  }
+}
+function stopCam(){
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  video.srcObject=null;video.style.display='none';$('guides').style.display='none';
+  $('btnShot').disabled=true;$('btnTorch').style.display='none';
+}
+$('btnStart').onclick=()=>startCam();
+$('btnFlip').onclick=()=>{if(devices.length>1){devIdx=(devIdx+1)%devices.length;startCam(devices[devIdx].deviceId)}};
+$('btnTorch').onclick=async()=>{
+  const t=stream?.getVideoTracks()[0];if(!t)return;
+  try{torchOn=!torchOn;await t.applyConstraints({advanced:[{torch:torchOn}]})}catch(e){torchOn=false}
+};
+$('btnRetake').onclick=()=>{frozen.style.display='none';$('btnRetake').style.display='none';if(stream){video.style.display='block';$('guides').style.display='block';$('btnShot').disabled=false}else startCam()};
+
+/* ---------- OCR ---------- */
+async function getWorker(){
+  if(worker && workerLang===lang) return worker;
+  if(worker){await worker.terminate();worker=null}
+  worker=await Tesseract.createWorker(lang,1,{
+    workerPath:abs('worker.min.js'),
+    corePath:abs('./'),
+    langPath:abs('./'),
+    gzip:true,
+    cacheMethod:'none',
+    logger:m=>{
+      const p=Math.round((m.progress||0)*100);
+      $('busyBar').style.width=p+'%';
+      $('busyTxt').textContent=(m.status==='recognizing text'?'Reading text… ':'Loading engine… ')+p+'%';
+    }
+  });
+  workerLang=lang; return worker;
+}
+
+function enhance(c){
+  const x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height),p=d.data;
+  for(let i=0;i<p.length;i+=4){
+    let g=0.299*p[i]+0.587*p[i+1]+0.114*p[i+2];
+    g=(g-128)*1.35+128; g=g<0?0:g>255?255:g; p[i]=p[i+1]=p[i+2]=g;
+  }
+  x.putImageData(d,0,0);
+}
+
+function toCanvas(src,w,h){
+  const max=2200,s=Math.min(1,max/Math.max(w,h));
+  frozen.width=Math.round(w*s);frozen.height=Math.round(h*s);
+  frozen.getContext('2d').drawImage(src,0,0,frozen.width,frozen.height);
+  if($('optEnh').checked) enhance(frozen);
+  frozen.style.display='block';video.style.display='none';$('guides').style.display='none';$('ph').style.display='none';
+  $('btnRetake').style.display='';
+}
+
+async function recognize(){
+  if(busy)return;busy=true;
+  $('busy').style.display='flex';$('busyBar').style.width='0';$('busyTxt').textContent='Preparing…';
+  $('btnShot').disabled=true;msg('');
+  try{
+    const w=await getWorker();
+    const {data}=await w.recognize(frozen);
+    const txt=(data.text||'').trim();
+    if(txt){
+      out.value=($('optAppend').checked&&out.value.trim())?out.value.trim()+'\n\n'+txt:txt;
+      $('conf').textContent='Confidence ~'+Math.round(data.confidence)+'%';
+      pushHistory(txt);
+      msg('Done. Review the text, then copy or save it.');
+    }else{
+      msg('No text found. Try better lighting, move closer, and hold steady.',true);
+    }
+  }catch(e){msg('Error: '+e.message,true)}
+  $('busy').style.display='none';busy=false;
+  if(stream&&video.style.display!=='none')$('btnShot').disabled=false;
+}
+
+$('btnShot').onclick=async()=>{
+  if(!video.videoWidth)return;
+  toCanvas(video,video.videoWidth,video.videoHeight);
+  await recognize();
+};
+$('btnGallery').onclick=()=>$('file').click();
+$('file').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const img=new Image();
+  img.onload=async()=>{toCanvas(img,img.naturalWidth,img.naturalHeight);URL.revokeObjectURL(img.src);await recognize()};
+  img.onerror=()=>msg('Could not open that image.',true);
+  img.src=URL.createObjectURL(f);e.target.value='';
+};
+
+/* ---------- result actions ---------- */
+$('btnCopy').onclick=async()=>{
+  if(!out.value){msg('Nothing to copy yet.');return}
+  try{await navigator.clipboard.writeText(out.value)}catch(e){out.select();document.execCommand('copy')}
+  msg('Copied to clipboard.');
+};
+$('btnShare').onclick=async()=>{
+  if(!out.value){msg('Nothing to share yet.');return}
+  if(navigator.share){try{await navigator.share({text:out.value})}catch(e){}}
+  else{try{await navigator.clipboard.writeText(out.value);msg('Sharing is not supported here. Text copied instead.')}catch(e){msg('Sharing is not supported here.',true)}}
+};
+$('btnSave').onclick=()=>{
+  if(!out.value){msg('Nothing to save yet.');return}
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+out.value],{type:'text/plain;charset=utf-8'}));
+  a.download='scan_'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.txt';
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+$('btnClear').onclick=()=>{out.value='';$('conf').textContent='';msg('')};
+
+/* ---------- history ---------- */
+function getHist(){try{return JSON.parse(localStorage.getItem(HKEY))||[]}catch(e){return[]}}
+function pushHistory(t){
+  const h=getHist();h.unshift({t,d:Date.now()});
+  try{localStorage.setItem(HKEY,JSON.stringify(h.slice(0,30)))}catch(e){}
+}
+function renderHist(){
+  const h=getHist(),box=$('dlList');box.innerHTML='';
+  if(!h.length){box.innerHTML='<div class="empty">No scans yet.</div>';return}
+  h.forEach(it=>{
+    const d=document.createElement('div');d.className='item';
+    const s=document.createElement('small');s.textContent=new Date(it.d).toLocaleString('en-GB');
+    const p=document.createElement('p');p.dir='auto';p.textContent=it.t;
+    d.append(s,p);
+    d.onclick=()=>{out.value=it.t;$('dlg').close();msg('Loaded from history.')};
+    box.appendChild(d);
+  });
+}
+$('btnHist').onclick=()=>{renderHist();$('dlg').showModal()};
+$('dlgClose').onclick=()=>$('dlg').close();
+$('dlgClear').onclick=()=>{localStorage.removeItem(HKEY);renderHist()};
+
+if(typeof Tesseract==='undefined')msg('OCR engine failed to load. Reload the page once while online.',true);
+</script>
+</body>
+</html>
